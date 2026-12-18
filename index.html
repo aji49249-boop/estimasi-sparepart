@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Estimasi Sparepart</title>
+<meta name="description" content="Alat buat estimasi biaya sparepart dan jasa bengkel untuk pelanggan. Isi data pelanggan, nomor telepon, daftar jasa dan daftar sparepart dengan harga satuan, lalu total terhitung otomatis. Bisa diunduh sebagai PDF untuk dikirim ke pelanggan, dicetak langsung, atau disalin sebagai teks untuk WhatsApp.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<style>
+  :root{
+    --ink:#1b2430; --ink-soft:#5b6472; --paper:#f6f3ee; --card:#ffffff;
+    --line:#e4dfd6; --accent:#d81e2c; --accent-ink:#ffffff; --accent-soft:#fbe3e2;
+    --good:#1f7a4d; --bad:#c2371f;
+    --font-display:'Manrope',system-ui,sans-serif; --font-body:'IBM Plex Sans',system-ui,sans-serif;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --ink:#eef0f3; --ink-soft:#a6adb8; --paper:#15181d; --card:#1d2127;
+      --line:#2b3038; --accent:#ff5c52; --accent-ink:#2a0604; --accent-soft:#3d1512;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"]{
+    --ink:#eef0f3; --ink-soft:#a6adb8; --paper:#15181d; --card:#1d2127;
+    --line:#2b3038; --accent:#ff5c52; --accent-ink:#2a0604; --accent-soft:#3d1512;
+    color-scheme: dark;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--font-body);font-variant-numeric:tabular-nums;}
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+  @media print{
+    :root{ --ink:#1b2430; --ink-soft:#5b6472; --paper:#ffffff; --card:#ffffff; --line:#ddd; --accent:#d81e2c; --accent-ink:#ffffff; }
+    body{background:#fff;}
+    .topbar{display:none !important;}
+    main{margin:0;padding:0;max-width:100%;}
+    .sheet{box-shadow:none;border:none;border-radius:0;}
+    table.items input, table.items select{border:1px solid transparent;background:transparent;}
+    button.delrow, button.addrow{display:none !important;}
+    table.items th:last-child, table.items td:last-child{display:none;}
+  }
+</style>
+</head>
+<body>
+
+<style>
+  .topbar{position:sticky;top:0;z-index:5;background:var(--paper);border-bottom:1px solid var(--line);padding:14px 20px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;}
+  .topbar h1{font-family:var(--font-display);font-size:18px;font-weight:800;margin:0;letter-spacing:-0.01em;}
+  .topbar .sub{font-size:12.5px;color:var(--ink-soft);margin-top:2px;}
+  .actions{display:flex;gap:8px;flex-wrap:wrap;}
+  button.act{font-family:var(--font-body);font-size:13.5px;font-weight:600;border-radius:9px;padding:9px 14px;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink);display:inline-flex;align-items:center;gap:7px;}
+  button.act:hover{border-color:var(--accent);}
+  button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);}
+  button.primary:hover{filter:brightness(1.05);}
+  button.ghost{color:var(--bad);border-color:var(--line);}
+  #statusMsg{font-size:12.5px;color:var(--ink-soft);min-height:1.2em;}
+</style>
+<div class="topbar">
+  <div>
+    <h1>Estimasi Sparepart &amp; Jasa</h1>
+    <div class="sub" id="statusMsg">Isi data di bawah, total terhitung otomatis.</div>
+  </div>
+  <div class="actions">
+    <button class="act" id="btnCopy" type="button">📋 Salin teks (WhatsApp)</button>
+    <button class="act" id="btnPrint" type="button">🖨 Print</button>
+    <button class="act primary" id="btnPdf" type="button">⬇ Unduh PDF</button>
+    <button class="act ghost" id="btnReset" type="button">Reset</button>
+  </div>
+</div>
+
+<style>
+  main{max-width:860px;margin:24px auto 60px;padding:0 18px;}
+  .sheet{background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:0 1px 2px rgba(0,0,0,.04);overflow:hidden;}
+  .sheet-head{padding:24px 26px 20px;border-bottom:2px solid var(--accent);display:flex;justify-content:space-between;align-items:flex-start;gap:20px;flex-wrap:wrap;}
+  .logo-wrap{display:flex;justify-content:flex-end;margin-bottom:6px;}
+  .logo-wrap img{height:40px;max-width:160px;object-fit:contain;display:block;border-radius:4px;background:#fff;padding:3px 6px;}
+  .biz{flex:1 1 240px;min-width:200px;}
+  .biz input{font-family:var(--font-display);font-weight:800;font-size:19px;border:none;background:transparent;color:var(--ink);padding:2px 0;width:100%;max-width:280px;}
+  .biz input.addr{font-family:var(--font-body);font-weight:500;font-size:12.5px;color:var(--ink-soft);margin-top:2px;}
+  .biz input:focus{outline:none;border-bottom:1px solid var(--accent);}
+  .doctitle{flex:1 1 200px;min-width:170px;text-align:right;}
+  .doctitle .tag{font-family:var(--font-display);font-weight:800;letter-spacing:.06em;color:var(--accent);font-size:13px;text-transform:uppercase;}
+  .doctitle .metarow{display:flex;gap:6px;justify-content:flex-end;align-items:center;font-size:12.5px;color:var(--ink-soft);margin-top:3px;}
+  .doctitle input, .doctitle input[type=date]{font-size:12.5px;border:1px solid var(--line);border-radius:6px;padding:3px 6px;background:var(--card);color:var(--ink);font-family:var(--font-body);}
+  .doctitle label{font-size:12.5px;color:var(--ink-soft);}
+</style>
+<main>
+  <div class="sheet">
+    <div class="sheet-head">
+      <div class="biz">
+        <input id="bizName" placeholder="Nama Bengkel / Toko">
+        <input id="bizAddr" class="addr" placeholder="Alamat bengkel">
+        <input id="bizPhone" class="addr" placeholder="No. telepon bengkel">
+      </div>
+      <div class="doctitle">
+        <div class="logo-wrap"><img id="logoImg" src="logo.jpg" alt="Logo Toyota Perintis Perkasa"></div>
+        <div class="tag">Estimasi Sparepart</div>
+        <div class="metarow"><label>No.</label><input id="estNo" style="width:130px;text-align:right;"></div>
+        <div class="metarow"><label>Tanggal</label><input id="estDate" type="date" style="width:140px;"></div>
+      </div>
+    </div>
+
+    <style>
+      .custgrid{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;padding:20px 26px;border-bottom:1px solid var(--line);}
+      .field label{display:block;font-size:11px;font-weight:600;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px;}
+      .field input{width:100%;font-size:14px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--card);color:var(--ink);font-family:var(--font-body);}
+      .field input:focus{outline:none;border-color:var(--accent);}
+      @media (max-width:860px){.custgrid{grid-template-columns:repeat(3,1fr);}}
+      @media (max-width:560px){.custgrid{grid-template-columns:repeat(2,1fr);}}
+      @media (max-width:420px){.custgrid{grid-template-columns:1fr;}}
+    </style>
+    <div class="custgrid">
+      <div class="field"><label for="custName">Nama Pelanggan</label><input id="custName" placeholder="Nama pelanggan"></div>
+      <div class="field"><label for="custPhone">No. Telepon</label><input id="custPhone" placeholder="08xx‑xxxx‑xxxx"></div>
+      <div class="field"><label for="custVehicle">Kendaraan / Unit</label><input id="custVehicle" placeholder="Merk, model"></div>
+      <div class="field"><label for="custYear">Tahun Kendaraan</label><input id="custYear" placeholder="2022" inputmode="numeric"></div>
+      <div class="field"><label for="custPlate">No. Polisi</label><input id="custPlate" placeholder="BK 1234 ABC"></div>
+    </div>
+
+    <style>
+      .block{padding:20px 26px;border-bottom:1px solid var(--line);}
+      .block h2{font-family:var(--font-display);font-size:14px;font-weight:800;margin:0 0 12px;display:flex;align-items:center;gap:8px;}
+      .block h2 .dot{width:8px;height:8px;border-radius:50%;background:var(--accent);display:inline-block;}
+      table.items{width:100%;border-collapse:collapse;font-size:13.5px;}
+      table.items th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.03em;color:var(--ink-soft);font-weight:600;padding:0 8px 8px;border-bottom:1px solid var(--line);}
+      table.items td{padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:middle;}
+      table.items tr:last-child td{border-bottom:none;}
+      table.items input{width:100%;border:1px solid transparent;background:transparent;font-family:var(--font-body);font-size:13.5px;color:var(--ink);padding:6px 6px;border-radius:6px;}
+      table.items input:focus{outline:none;border-color:var(--accent);background:var(--card);}
+      table.items input.num{text-align:right;font-variant-numeric:tabular-nums;}
+      .th-desc{width:32%;} .th-cat{width:18%;} .th-qty{width:8%;text-align:right;} .th-price{width:17%;text-align:right;} .th-amt{width:19%;text-align:right;} .th-del{width:6%;}
+      table.items select{width:100%;border:1px solid var(--line);background:var(--card);font-family:var(--font-body);font-size:12.5px;color:var(--ink);padding:5px 4px;border-radius:6px;}
+      table.items select:focus{outline:none;border-color:var(--accent);}
+      td.amt{text-align:right;font-weight:600;white-space:nowrap;}
+      button.delrow{border:none;background:transparent;color:var(--bad);cursor:pointer;font-size:16px;line-height:1;padding:4px 6px;border-radius:6px;}
+      button.delrow:hover{background:var(--accent-soft);}
+      button.addrow{margin-top:10px;font-size:12.5px;font-weight:600;color:var(--accent);background:var(--accent-soft);border:none;border-radius:7px;padding:7px 12px;cursor:pointer;}
+      .subtot{text-align:right;font-size:13px;color:var(--ink-soft);margin-top:8px;}
+      .subtot b{color:var(--ink);}
+    </style>
+    <div class="block">
+      <h2><span class="dot"></span>Jasa / Layanan</h2>
+      <table class="items">
+        <thead><tr><th class="th-desc">Deskripsi jasa</th><th class="th-cat">Kategori</th><th class="th-qty">Qty</th><th class="th-price">Harga satuan</th><th class="th-amt">Jumlah</th><th class="th-del"></th></tr></thead>
+        <tbody id="jasaBody"></tbody>
+      </table>
+      <button class="addrow" id="addJasa" type="button">+ Tambah jasa</button>
+      <div class="subtot">Subtotal jasa: <b id="subJasaVal">Rp 0</b></div>
+    </div>
+
+    <div class="block">
+      <h2><span class="dot"></span>Sparepart</h2>
+      <table class="items">
+        <thead><tr><th class="th-desc">Nama part</th><th class="th-cat">Kategori</th><th class="th-qty">Qty</th><th class="th-price">Harga satuan</th><th class="th-amt">Jumlah</th><th class="th-del"></th></tr></thead>
+        <tbody id="partBody"></tbody>
+      </table>
+      <button class="addrow" id="addPart" type="button">+ Tambah part</button>
+      <div class="subtot">Subtotal part: <b id="subPartVal">Rp 0</b></div>
+    </div>
+
+    <style>
+      .summary{padding:20px 26px;border-bottom:1px solid var(--line);display:flex;justify-content:flex-end;}
+      .sumbox{width:100%;max-width:340px;font-size:13.5px;}
+      .sumrow{display:flex;justify-content:space-between;align-items:center;padding:5px 0;}
+      .sumrow.ctrl select,.sumrow.ctrl input{font-size:12.5px;border:1px solid var(--line);border-radius:6px;padding:4px 6px;background:var(--card);color:var(--ink);font-family:var(--font-body);}
+      .sumrow.ctrl input{width:90px;text-align:right;}
+      .sumrow .label{color:var(--ink-soft);}
+      .sumrow .val{font-weight:600;}
+      .sumrow.total{border-top:2px solid var(--accent);margin-top:6px;padding-top:10px;font-size:17px;}
+      .sumrow.total .val{color:var(--accent);font-family:var(--font-display);font-weight:800;}
+    </style>
+    <div class="summary">
+      <div class="sumbox">
+        <div class="sumrow"><span class="label">Subtotal</span><span class="val" id="sumSubtotal">Rp 0</span></div>
+        <div class="sumrow ctrl"><span class="label">PPN / Pajak (%)</span><input id="taxPercent" type="number" min="0" value="0"></div>
+        <div class="sumrow total"><span class="label">Total estimasi</span><span class="val" id="sumTotal">Rp 0</span></div>
+      </div>
+    </div>
+
+    <div class="block" style="border-bottom:none;">
+      <h2><span class="dot"></span>Catatan</h2>
+      <textarea id="notes" rows="3" placeholder="Misal: estimasi belum termasuk ongkos kirim part, harga dapat berubah jika ada temuan kerusakan tambahan." style="width:100%;border:1px solid var(--line);border-radius:8px;padding:10px;font-family:var(--font-body);font-size:13.5px;color:var(--ink);background:var(--card);resize:vertical;"></textarea>
+    </div>
+  </div>
+  <p style="text-align:center;font-size:12px;color:var(--ink-soft);margin-top:16px;">Estimasi ini bersifat sementara dan dapat berubah menyesuaikan kondisi aktual kendaraan/unit.</p>
+</main>
+
+<script>
+(function(){
+  const $ = (id) => document.getElementById(id);
+  const fmtIDR = (n) => 'Rp ' + Math.round(n||0).toLocaleString('id-ID');
+  const todayISO = () => new Date().toISOString().slice(0,10);
+  const genEstNo = () => {
+    const d = new Date();
+    const y=d.getFullYear(), m=String(d.getMonth()+1).padStart(2,'0'), day=String(d.getDate()).padStart(2,'0');
+    return 'EST-'+y+m+day+'-'+String(Math.floor(Math.random()*900+100));
+  };
+
+  let rowSeq = 0;
+  const newRow = (desc,qty,price,disc,category) => ({ id:'r'+(rowSeq++), desc:desc||'', qty:qty==null?1:qty, price:price==null?0:price, category:category||'', categoryCustom:'' });
+  const rowAmount = (r) => (r.category==='warranty') ? 0 : r.qty*r.price;
+  const JASA_CATS = [['paid','Berbayar'],['warranty','Warranty']];
+  const PART_CATS = [['urgent','Urgent'],['belum_parah','Belum parah'],['bisa_pakai','Masih bisa digunakan'],['lainnya','Lainnya...']];
+  const partCatLabel = (v) => (PART_CATS.find(c=>c[0]===v)||[,v])[1] || '';
+
+  const defaultState = () => ({
+    biz:{name:'Toyota Perintis Perkasa', addr:'Jl. H. Adam Malik No.11 Medan', phone:'(061) 4520595 / WA 082366604000'},
+    est:{no:genEstNo(), date:todayISO()},
+    cust:{name:'', phone:'', vehicle:'', year:'', plate:''},
+    jasaRows:[newRow('','','','','paid')],
+    partRows:[newRow('')],
+    taxPercent:0,
+    notes:''
+  });
+
+  let state = null;
+
+  // bring back a remembered business profile across different estimates, best-effort only
+  function loadBizProfile(){
+    try{
+      const raw = localStorage.getItem('estimasi-sparepart:biz');
+      if(raw) return JSON.parse(raw);
+    }catch(e){}
+    return null;
+  }
+  function saveBizProfile(biz){
+    try{ localStorage.setItem('estimasi-sparepart:biz', JSON.stringify(biz)); }catch(e){}
+  }
+
+  function init(data){
+    state = data && data.jasaRows ? data : defaultState();
+    if(!data || !data.biz || !data.biz.name){
+      const biz = loadBizProfile();
+      if(biz) state.biz = biz;
+    }
+    // keep rowSeq ahead of any restored ids
+    [...state.jasaRows, ...state.partRows].forEach(r=>{
+      const n = parseInt(String(r.id).replace('r',''),10);
+      if(!isNaN(n) && n>=rowSeq) rowSeq = n+1;
+    });
+    renderAll();
+  }
+
+  function snapshot(){
+    window.claude?.hot?.snapshot(() => state);
+    try{ localStorage.setItem('estimasi-sparepart:draft', JSON.stringify(state)); }catch(e){}
+  }
+
+  function renderRows(tbody, rows, kind, hasDisc, catOptions){
+    tbody.innerHTML = '';
+    rows.forEach(row=>{
+      const tr = document.createElement('tr');
+      const showCustom = catOptions && row.category==='lainnya';
+      tr.innerHTML = `
+        <td><input type="text" data-k="desc" placeholder="${kind==='jasa'?'Misal: Servis rem depan':'Misal: Kampas rem depan'}" value="${escapeAttr(row.desc)}"></td>
+        ${catOptions ? `<td>
+          <select data-k="category">${catOptions.map(([v,l])=>`<option value="${v}" ${row.category===v?'selected':''}>${l}</option>`).join('')}</select>
+          ${showCustom ? `<input type="text" data-k="categoryCustom" placeholder="Tulis kategori" value="${escapeAttr(row.categoryCustom)}" style="margin-top:4px;">` : ''}
+        </td>` : ''}
+        <td><input type="number" class="num" data-k="qty" min="0" step="1" value="${row.qty}"></td>
+        <td><input type="number" class="num" data-k="price" min="0" step="1000" value="${row.price}"></td>
+        <td class="amt">${row.category==='warranty' ? 'Gratis (Garansi)' : fmtIDR(rowAmount(row))}</td>
+        <td><button class="delrow" type="button" title="Hapus baris">✕</button></td>`;
+      const descI = tr.querySelector('[data-k=desc]');
+      const catI = tr.querySelector('[data-k=category]');
+      const qtyI = tr.querySelector('[data-k=qty]');
+      const priceI = tr.querySelector('[data-k=price]');
+      const amtCell = tr.querySelector('.amt');
+      const update = () => {
+        row.desc = descI.value;
+        if(catI) row.category = catI.value;
+        row.qty = parseFloat(qtyI.value)||0;
+        row.price = parseFloat(priceI.value)||0;
+        amtCell.textContent = row.category==='warranty' ? 'Gratis (Garansi)' : fmtIDR(rowAmount(row));
+        recalc(); snapshot();
+      };
+      descI.addEventListener('input', update);
+      if(catI) catI.addEventListener('change', ()=>{ update(); renderRows(tbody, rows, kind, hasDisc, catOptions); });
+      const customI = tr.querySelector('[data-k=categoryCustom]');
+      if(customI) customI.addEventListener('input', ()=>{ row.categoryCustom = customI.value; snapshot(); });
+      qtyI.addEventListener('input', update);
+      priceI.addEventListener('input', update);
+      tr.querySelector('.delrow').addEventListener('click', ()=>{
+        const idx = rows.indexOf(row);
+        if(idx>-1) rows.splice(idx,1);
+        if(rows.length===0) rows.push(newRow('','','','',kind==='jasa'?'paid':''));
+        renderRows(tbody, rows, kind, hasDisc, catOptions);
+        recalc(); snapshot();
+      });
+      tbody.appendChild(tr);
+    });
+  }
+
+  function escapeAttr(s){
+    return String(s==null?'':s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  function sumRows(rows){ return rows.reduce((a,r)=>a+rowAmount(r),0); }
+
+  function recalc(){
+    const subJasa = sumRows(state.jasaRows);
+    const subPart = sumRows(state.partRows);
+    const subtotal = subJasa+subPart;
+    const tax = subtotal*(state.taxPercent/100);
+    const total = subtotal+tax;
+    $('subJasaVal').textContent = fmtIDR(subJasa);
+    $('subPartVal').textContent = fmtIDR(subPart);
+    $('sumSubtotal').textContent = fmtIDR(subtotal);
+    $('sumTotal').textContent = fmtIDR(total);
+    return {subJasa,subPart,subtotal,tax,total};
+  }
+
+  function renderAll(){
+    $('bizName').value = state.biz.name;
+    $('bizAddr').value = state.biz.addr;
+    $('bizPhone').value = state.biz.phone;
+    $('estNo').value = state.est.no;
+    $('estDate').value = state.est.date;
+    $('custName').value = state.cust.name;
+    $('custPhone').value = state.cust.phone;
+    $('custVehicle').value = state.cust.vehicle;
+    $('custYear').value = state.cust.year;
+    $('custPlate').value = state.cust.plate;
+    $('taxPercent').value = state.taxPercent;
+    $('notes').value = state.notes;
+    renderRows($('jasaBody'), state.jasaRows, 'jasa', true, JASA_CATS);
+    renderRows($('partBody'), state.partRows, 'part', true, PART_CATS);
+    recalc();
+  }
+
+  // field bindings
+  function bindText(id, path){
+    $(id).addEventListener('input', e=>{
+      const keys = path.split('.');
+      let obj = state; for(let i=0;i<keys.length-1;i++) obj = obj[keys[i]];
+      obj[keys[keys.length-1]] = e.target.value;
+      if(path.startsWith('biz')) saveBizProfile(state.biz);
+      snapshot();
+    });
+  }
+  bindText('bizName','biz.name'); bindText('bizAddr','biz.addr'); bindText('bizPhone','biz.phone');
+  bindText('estNo','est.no'); bindText('estDate','est.date');
+  bindText('custName','cust.name'); bindText('custPhone','cust.phone'); bindText('custVehicle','cust.vehicle'); bindText('custYear','cust.year'); bindText('custPlate','cust.plate');
+  $('taxPercent').addEventListener('input', e=>{ state.taxPercent=parseFloat(e.target.value)||0; recalc(); snapshot(); });
+  $('notes').addEventListener('input', e=>{ state.notes=e.target.value; snapshot(); });
+
+  $('addJasa').addEventListener('click', ()=>{ state.jasaRows.push(newRow('','','','','paid')); renderRows($('jasaBody'), state.jasaRows,'jasa', true, JASA_CATS); recalc(); snapshot(); });
+  $('addPart').addEventListener('click', ()=>{ state.partRows.push(newRow('')); renderRows($('partBody'), state.partRows,'part', true, PART_CATS); recalc(); snapshot(); });
+
+  $('btnReset').addEventListener('click', ()=>{
+    const biz = {...state.biz};
+    state = defaultState();
+    state.biz = biz;
+    renderAll(); snapshot();
+    setStatus('Form estimasi baru siap diisi.');
+  });
+
+  function setStatus(msg){ $('statusMsg').textContent = msg; }
+
+  // ---- Copy as WhatsApp-friendly text ----
+  $('btnCopy').addEventListener('click', async ()=>{
+    const c = recalc();
+    const lines = [];
+    lines.push(`*ESTIMASI SPAREPART*`);
+    if(state.biz.name) lines.push(state.biz.name);
+    lines.push(`No: ${state.est.no}  |  Tanggal: ${fmtDateID(state.est.date)}`);
+    lines.push('');
+    lines.push(`Pelanggan: ${state.cust.name||'-'}`);
+    if(state.cust.phone) lines.push(`No. HP: ${state.cust.phone}`);
+    if(state.cust.vehicle) lines.push(`Kendaraan: ${state.cust.vehicle}${state.cust.year?` (${state.cust.year})`:''}`);
+    if(state.cust.plate) lines.push(`No. Polisi: ${state.cust.plate}`);
+    lines.push('');
+    const nonEmpty = r => r.desc && r.desc.trim().length>0;
+    if(state.jasaRows.some(nonEmpty)){
+      lines.push('*Jasa:*');
+      state.jasaRows.filter(nonEmpty).forEach(r=> lines.push(r.category==='warranty' ? `- ${r.desc} (${r.qty}x) = Gratis (Garansi)` : `- ${r.desc} (${r.qty} x ${fmtIDR(r.price)}) = ${fmtIDR(rowAmount(r))}`));
+      lines.push('');
+    }
+    if(state.partRows.some(nonEmpty)){
+      lines.push('*Sparepart:*');
+      state.partRows.filter(nonEmpty).forEach(r=>{
+        const catLbl = r.category==='lainnya' ? (r.categoryCustom||'Lainnya') : partCatLabel(r.category);
+        lines.push(`- ${r.desc}${catLbl?` [${catLbl}]`:''} (${r.qty} x ${fmtIDR(r.price)}) = ${fmtIDR(rowAmount(r))}`);
+      });
+      lines.push('');
+    }
+    lines.push(`Subtotal: ${fmtIDR(c.subtotal)}`);
+    if(state.taxPercent>0) lines.push(`PPN (${state.taxPercent}%): ${fmtIDR(c.tax)}`);
+    lines.push(`*Total: ${fmtIDR(c.total)}*`);
+    if(state.notes) { lines.push(''); lines.push(state.notes); }
+    const text = lines.join('\n');
+    try{
+      await navigator.clipboard.writeText(text);
+      setStatus('Teks estimasi tersalin, siap ditempel ke WhatsApp.');
+    }catch(e){
+      setStatus('Tidak bisa menyalin otomatis di perangkat ini. Pilih teksnya lalu salin manual.');
+    }
+  });
+
+  function fmtDateID(iso){
+    if(!iso) return '-';
+    return new Date(iso+'T00:00:00').toLocaleDateString('id-ID',{day:'2-digit',month:'long',year:'numeric'});
+  }
+
+  // ---- PDF ----
+  async function buildPdfBlob(){
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({unit:'mm', format:'a4'});
+    const pageW = doc.internal.pageSize.getWidth();
+    const marginX = 16;
+    let y = 18;
+
+    const inkRGB = [27,36,48];
+    const accentRGB = [216,30,44];
+    const softRGB = [91,100,114];
+
+    try{
+      const imgEl = $('logoImg');
+      const logoDataUrl = await toDataURL(imgEl);
+      if(logoDataUrl){
+        const fmt = logoDataUrl.indexOf('data:image/png')===0 ? 'PNG' : 'JPEG';
+        const logoW = 34, logoH = logoW*(262/1179);
+        doc.addImage(logoDataUrl, fmt, pageW-marginX-logoW, y-11, logoW, logoH);
+      }
+    }catch(e){}
+
+    doc.setFont('helvetica','bold'); doc.setFontSize(15); doc.setTextColor(...inkRGB);
+    doc.text(state.biz.name || 'Nama Bengkel / Toko', marginX, y);
+    doc.setFont('helvetica','normal'); doc.setFontSize(9.5); doc.setTextColor(...softRGB);
+    let yAddr = y+5.5;
+    if(state.biz.addr){ doc.text(state.biz.addr, marginX, yAddr); yAddr+=4.3; }
+    if(state.biz.phone){ doc.text('Telp: '+state.biz.phone, marginX, yAddr); yAddr+=4.3; }
+
+    doc.setFont('helvetica','bold'); doc.setFontSize(12); doc.setTextColor(...accentRGB);
+    doc.text('ESTIMASI SPAREPART', pageW-marginX, y, {align:'right'});
+    doc.setFont('helvetica','normal'); doc.setFontSize(9.5); doc.setTextColor(...softRGB);
+    doc.text('No: '+state.est.no, pageW-marginX, y+5.5, {align:'right'});
+    doc.text('Tanggal: '+fmtDateID(state.est.date), pageW-marginX, y+10, {align:'right'});
+
+    y = Math.max(yAddr, y+14.5) + 4;
+    doc.setDrawColor(...accentRGB); doc.setLineWidth(0.8);
+    doc.line(marginX, y, pageW-marginX, y);
+    y += 7;
+
+    doc.setFont('helvetica','bold'); doc.setFontSize(10); doc.setTextColor(...inkRGB);
+    doc.text('Pelanggan: ', marginX, y);
+    doc.setFont('helvetica','normal');
+    doc.text(state.cust.name || '-', marginX+22, y);
+    y += 5;
+    if(state.cust.phone){ doc.setFont('helvetica','bold'); doc.text('No. HP: ', marginX, y); doc.setFont('helvetica','normal'); doc.text(state.cust.phone, marginX+22, y); y+=5; }
+    if(state.cust.vehicle){ doc.setFont('helvetica','bold'); doc.text('Kendaraan: ', marginX, y); doc.setFont('helvetica','normal'); doc.text(state.cust.vehicle+(state.cust.year?` (${state.cust.year})`:''), marginX+22, y); y+=5; }
+    if(state.cust.plate){ doc.setFont('helvetica','bold'); doc.text('No. Polisi: ', marginX, y); doc.setFont('helvetica','normal'); doc.text(state.cust.plate, marginX+22, y); y+=5; }
+    y += 3;
+
+    const nonEmpty = r => r.desc && r.desc.trim().length>0;
+    const toRowsJasa = rs => rs.filter(nonEmpty).map((r,i)=>[String(i+1), r.desc, r.category==='warranty'?'Warranty':'Berbayar', String(r.qty), fmtIDR(r.price), r.category==='warranty'?'Gratis':fmtIDR(rowAmount(r))]);
+    const toRowsPart = rs => rs.filter(nonEmpty).map((r,i)=>[String(i+1), r.desc, r.category==='lainnya'?(r.categoryCustom||'Lainnya'):partCatLabel(r.category), String(r.qty), fmtIDR(r.price), fmtIDR(rowAmount(r))]);
+
+    const tableOpts = {
+      startY:y, margin:{left:marginX,right:marginX}, theme:'grid',
+      headStyles:{ fillColor:accentRGB, textColor:255, fontStyle:'bold', fontSize:9 },
+      bodyStyles:{ fontSize:9, textColor:inkRGB },
+      columnStyles:{0:{cellWidth:9},2:{halign:'right',cellWidth:16},3:{halign:'right',cellWidth:30},4:{halign:'right',cellWidth:32}},
+      styles:{ cellPadding:2.2, lineColor:[228,223,214], lineWidth:0.2 }
+    };
+
+    const catColStyles = {0:{cellWidth:9},2:{cellWidth:26},3:{halign:'right',cellWidth:14},4:{halign:'right',cellWidth:28},5:{halign:'right',cellWidth:28}};
+    if(state.jasaRows.some(nonEmpty)){
+      doc.autoTable({ ...tableOpts, columnStyles:catColStyles, head:[['#','Jasa / Layanan','Kategori','Qty','Harga Satuan','Jumlah']], body: toRowsJasa(state.jasaRows) });
+      y = doc.lastAutoTable.finalY + 6;
+    }
+    if(state.partRows.some(nonEmpty)){
+      doc.autoTable({ ...tableOpts, startY:y, columnStyles:catColStyles, head:[['#','Sparepart','Kategori','Qty','Harga Satuan','Jumlah']], body: toRowsPart(state.partRows) });
+      y = doc.lastAutoTable.finalY + 6;
+    }
+
+    const c = recalc();
+    const sumX = pageW-marginX-62;
+    const valX = pageW-marginX;
+    doc.setFontSize(9.5); doc.setTextColor(...softRGB); doc.setFont('helvetica','normal');
+    const sumLine = (label,val,bold)=>{
+      doc.setFont('helvetica', bold?'bold':'normal');
+      doc.setTextColor(...(bold?inkRGB:softRGB));
+      doc.text(label, sumX, y);
+      doc.text(val, valX, y, {align:'right'});
+      y+=5.2;
+    };
+    sumLine('Subtotal', fmtIDR(c.subtotal), false);
+    if(state.taxPercent>0) sumLine('PPN ('+state.taxPercent+'%)', fmtIDR(c.tax), false);
+    doc.setDrawColor(...accentRGB); doc.setLineWidth(0.6);
+    doc.line(sumX, y-3.5, valX, y-3.5);
+    doc.setFontSize(11.5);
+    sumLine('Total Estimasi', fmtIDR(c.total), true);
+
+    if(state.notes){
+      y += 4;
+      doc.setFontSize(9); doc.setTextColor(...inkRGB); doc.setFont('helvetica','bold');
+      doc.text('Catatan:', marginX, y); y+=4.6;
+      doc.setFont('helvetica','normal'); doc.setTextColor(...softRGB);
+      const split = doc.splitTextToSize(state.notes, pageW-marginX*2);
+      doc.text(split, marginX, y);
+      y += split.length*4.3;
+    }
+
+    const pageH = doc.internal.pageSize.getHeight();
+    doc.setFontSize(8); doc.setTextColor(...softRGB);
+    doc.text('Estimasi ini bersifat sementara dan dapat berubah menyesuaikan kondisi aktual kendaraan/unit.', marginX, pageH-12);
+
+    return doc.output('blob');
+  }
+
+  function toDataURL(imgEl){
+    return new Promise((resolve)=>{
+      try{
+        if(!imgEl || !imgEl.src) return resolve(null);
+        if(imgEl.src.indexOf('data:image')===0) return resolve(imgEl.src);
+        const run = () => {
+          try{
+            const canvas = document.createElement('canvas');
+            canvas.width = imgEl.naturalWidth || 1179;
+            canvas.height = imgEl.naturalHeight || 262;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(imgEl, 0, 0);
+            resolve(canvas.toDataURL('image/jpeg', 0.92));
+          }catch(e){ resolve(null); }
+        };
+        if(imgEl.complete && imgEl.naturalWidth>0) run();
+        else { imgEl.addEventListener('load', run, {once:true}); imgEl.addEventListener('error', ()=>resolve(null), {once:true}); }
+      }catch(e){ resolve(null); }
+    });
+  }
+
+  async function savePdf(){
+    const blob = await buildPdfBlob();
+    const custPart = (state.cust.name||'pelanggan').replace(/[^a-z0-9]+/gi,'-').toLowerCase();
+    const filename = `estimasi-${custPart}-${state.est.no}.pdf`;
+    const downloads = await window.claude?.use?.('downloads');
+    if(downloads){
+      await downloads.save({ filename, data: blob });
+      return;
+    }
+    // Standalone website fallback: trigger a normal browser download.
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url), 2000);
+  }
+
+  $('btnPrint').addEventListener('click', async ()=>{
+    let printed = false;
+    if (typeof window.print === 'function') {
+      try{ window.print(); printed = true; }catch(e){}
+    }
+    setStatus('Jika dialog cetak tidak muncul, PDF akan disiapkan — buka lalu cetak dari situ (Ctrl/Cmd+P).');
+    try{
+      await savePdf();
+      if(!printed) setStatus('PDF siap — buka filenya lalu pilih Cetak/Print (Ctrl/Cmd+P).');
+    }catch(e){
+      if(!printed) setStatus('Gagal menyiapkan cetakan: '+(e && e.message ? e.message : 'kesalahan tak dikenal'));
+    }
+  });
+
+  $('btnPdf').addEventListener('click', async ()=>{
+    setStatus('Menyiapkan PDF…');
+    try{
+      await savePdf();
+      setStatus('PDF tersimpan. Siap dikirim ke pelanggan.');
+    }catch(e){
+      setStatus('Gagal membuat PDF: '+(e && e.message ? e.message : 'kesalahan tak dikenal'));
+    }
+  });
+
+  // boot: Claude artifact hot-reload state when available, else plain localStorage draft
+  const h = window.claude?.hot;
+  if(h){
+    h.ready(data => init(data && data.jasaRows ? data : null));
+  } else {
+    let draft = null;
+    try{ draft = JSON.parse(localStorage.getItem('estimasi-sparepart:draft')||'null'); }catch(e){}
+    init(draft && draft.jasaRows ? draft : null);
+  }
+})();
+</script>
+</body>
+</html>
