@@ -262,7 +262,7 @@
           ${showCustom ? `<input type="text" data-k="categoryCustom" placeholder="Tulis kategori" value="${escapeAttr(row.categoryCustom)}" style="margin-top:4px;">` : ''}
         </td>` : ''}
         <td><input type="number" class="num" data-k="qty" min="0" step="1" value="${row.qty}"></td>
-        <td><input type="number" class="num" data-k="price" min="0" step="1000" value="${row.price}"></td>
+        <td><input type="text" inputmode="numeric" class="num" data-k="price" placeholder="0" value="${row.price ? row.price.toLocaleString('id-ID') : ''}"></td>
         <td class="amt">${row.category==='warranty' ? 'Gratis (Garansi)' : fmtIDR(rowAmount(row))}</td>
         <td><button class="delrow" type="button" title="Hapus baris">✕</button></td>`;
       const descI = tr.querySelector('[data-k=desc]');
@@ -274,7 +274,7 @@
         row.desc = descI.value;
         if(catI) row.category = catI.value;
         row.qty = parseFloat(qtyI.value)||0;
-        row.price = parseFloat(priceI.value)||0;
+        row.price = parseInt(String(priceI.value).replace(/[^0-9]/g,''),10)||0;
         amtCell.textContent = row.category==='warranty' ? 'Gratis (Garansi)' : fmtIDR(rowAmount(row));
         recalc(); snapshot();
       };
@@ -284,6 +284,7 @@
       if(customI) customI.addEventListener('input', ()=>{ row.categoryCustom = customI.value; snapshot(); });
       qtyI.addEventListener('input', update);
       priceI.addEventListener('input', update);
+      priceI.addEventListener('blur', ()=>{ priceI.value = row.price ? row.price.toLocaleString('id-ID') : ''; });
       tr.querySelector('.delrow').addEventListener('click', ()=>{
         const idx = rows.indexOf(row);
         if(idx>-1) rows.splice(idx,1);
