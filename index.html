@@ -559,6 +559,65 @@
     setTimeout(()=>URL.revokeObjectURL(url), 2000);
   }
 
+  // ---- Integrasi CR7 (kirim part & jasa ditunda sebagai follow-up) ----
+  const CR7_CONFIG = {
+    apiUrl: 'https://script.google.com/macros/s/AKfycbyTcvygAHPX4zg3h30bpN7G-Lv6KrJrHm0Cmr4NUmQk6Pgm-VqXJu3IW69aOnT4KBwS/exec',
+    accessCode: ''
+  };
+  function cr7NewId(){ return 'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,8); }
+  function cr7GenNo(){
+    const d=new Date();
+    const yy=String(d.getFullYear()).slice(2), mm=String(d.getMonth()+1).padStart(2,'0'), dd=String(d.getDate()).padStart(2,'0');
+    const r=Math.random().toString(36).slice(2,6).toUpperCase();
+    return `CR7-${yy}${mm}${dd}-${r}`;
+  }
+  async function sendToCR7(){
+    const nonEmpty = r => r.desc && r.desc.trim().length>0;
+    const P = state.partRows.filter(nonEmpty);
+    const J = state.jasaRows.filter(nonEmpty);
+    if(!P.length && !J.length) return { sent:0 };
+    if(!state.cr7Grup) state.cr7Grup = 'G-'+cr7NewId();
+    const now = new Date().toISOString();
+    const unit = [state.cust.vehicle, state.cust.year].filter(Boolean).join(' ');
+    const targetDefault = (()=>{ const d=new Date((state.est.date||todayISO())+'T00:00:00'); d.setDate(d.getDate()+7); return d.toISOString().slice(0,10); })();
+    const base = {
+      tgl: state.est.date || todayISO(),
+      sa: state.cust.sa || '',
+      nopol: state.cust.plate || '',
+      unit,
+      pelanggan: state.cust.name || '',
+      kontak: state.cust.phone || '',
+      alasan: 'Pelanggan menunda',
+      target: targetDefault,
+      status: 'Open',
+      grup: state.cr7Grup,
+      sumber: 'estimasi',
+      updatedAt: now
+    };
+    const items = [];
+    P.forEach((r,i)=>{
+      if(!r.cr7Id){ r.cr7Id = cr7NewId(); r.cr7No = cr7GenNo(); r.cr7CreatedAt = now; }
+      const catLabel = r.category==='lainnya' ? (r.categoryCustom||'Lainnya') : partCatLabel(r.category);
+      items.push({ id:r.cr7Id, data:{ ...base, id:r.cr7Id, no:r.cr7No, urut:i+1, jenis:'part',
+        partNama:r.desc.trim(), partNo:'', lokasi:'', qty:r.qty||1, harga:r.price||0, jasa:0,
+        catatan: catLabel, createdAt:r.cr7CreatedAt,
+        log:[{t:r.cr7CreatedAt, s:'Open', note:'CR7 dibuat dari Estimasi Sparepart. Kategori: '+catLabel}] } });
+    });
+    J.forEach((r,i)=>{
+      if(!r.cr7Id){ r.cr7Id = cr7NewId(); r.cr7No = cr7GenNo(); r.cr7CreatedAt = now; }
+      const catLabel = r.category==='warranty' ? 'Warranty' : 'Berbayar';
+      items.push({ id:r.cr7Id, data:{ ...base, id:r.cr7Id, no:r.cr7No, urut:100+i+1, jenis:'jasa',
+        partNama:r.desc.trim(), partNo:'', qty:1, harga:0, jasa: rowAmount(r),
+        catatan: catLabel, createdAt:r.cr7CreatedAt,
+        log:[{t:r.cr7CreatedAt, s:'Open', note:'Jasa dicatat dari Estimasi Sparepart. Kategori: '+catLabel}] } });
+    });
+    const res = await fetch(CR7_CONFIG.apiUrl, { method:'POST', body: JSON.stringify({ action:'setMany', code: CR7_CONFIG.accessCode, items }) });
+    const j = await res.json().catch(()=>null);
+    if(!j || !j.ok) throw new Error((j && j.error) || 'Gagal mengirim ke CR7');
+    snapshot();
+    return { sent: items.length };
+  }
+
   $('btnPrint').addEventListener('click', async ()=>{
     let printed = false;
     if (typeof window.print === 'function') {
@@ -577,7 +636,12 @@
     setStatus('Menyiapkan PDF…');
     try{
       await savePdf();
-      setStatus('PDF tersimpan. Siap dikirim ke pelanggan.');
+      try{
+        const r = await sendToCR7();
+        setStatus(r.sent ? `PDF tersimpan. ${r.sent} baris terkirim ke CR7.` : 'PDF tersimpan. Siap dikirim ke pelanggan.');
+      }catch(cr7err){
+        setStatus('PDF tersimpan, tapi gagal mengirim ke CR7: '+(cr7err && cr7err.message ? cr7err.message : 'kesalahan tak dikenal'));
+      }
     }catch(e){
       setStatus('Gagal membuat PDF: '+(e && e.message ? e.message : 'kesalahan tak dikenal'));
     }
