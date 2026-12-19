@@ -400,11 +400,17 @@
     lines.push(`*Total: ${fmtIDR(c.total)}*`);
     if(state.notes) { lines.push(''); lines.push(state.notes); }
     const text = lines.join('\n');
+    let copied = false;
     try{
       await navigator.clipboard.writeText(text);
-      setStatus('Teks estimasi tersalin, siap ditempel ke WhatsApp.');
-    }catch(e){
-      setStatus('Tidak bisa menyalin otomatis di perangkat ini. Pilih teksnya lalu salin manual.');
+      copied = true;
+    }catch(e){}
+    const base = copied ? 'Teks estimasi tersalin, siap ditempel ke WhatsApp.' : 'Tidak bisa menyalin otomatis di perangkat ini. Pilih teksnya lalu salin manual.';
+    try{
+      const r = await sendToCR7();
+      setStatus(r.sent ? `${base} ${r.sent} baris terkirim ke CR7.` : base);
+    }catch(cr7err){
+      setStatus(base+' (Gagal mengirim ke CR7: '+(cr7err && cr7err.message ? cr7err.message : 'kesalahan tak dikenal')+')');
     }
   });
 
@@ -626,7 +632,14 @@
     setStatus('Jika dialog cetak tidak muncul, PDF akan disiapkan — buka lalu cetak dari situ (Ctrl/Cmd+P).');
     try{
       await savePdf();
-      if(!printed) setStatus('PDF siap — buka filenya lalu pilih Cetak/Print (Ctrl/Cmd+P).');
+      let sentMsg = printed ? '' : 'PDF siap — buka filenya lalu pilih Cetak/Print (Ctrl/Cmd+P).';
+      try{
+        const r = await sendToCR7();
+        if(r.sent) sentMsg = (sentMsg ? sentMsg+' ' : '') + `${r.sent} baris terkirim ke CR7.`;
+        if(sentMsg) setStatus(sentMsg);
+      }catch(cr7err){
+        setStatus((sentMsg ? sentMsg+' ' : '')+'Gagal mengirim ke CR7: '+(cr7err && cr7err.message ? cr7err.message : 'kesalahan tak dikenal'));
+      }
     }catch(e){
       if(!printed) setStatus('Gagal menyiapkan cetakan: '+(e && e.message ? e.message : 'kesalahan tak dikenal'));
     }
