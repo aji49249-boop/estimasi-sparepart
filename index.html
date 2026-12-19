@@ -105,10 +105,10 @@
     </div>
 
     <style>
-      .custgrid{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;padding:20px 26px;border-bottom:1px solid var(--line);}
+      .custgrid{display:grid;grid-template-columns:repeat(6,1fr);gap:14px;padding:20px 26px;border-bottom:1px solid var(--line);}
       .field label{display:block;font-size:11px;font-weight:600;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px;}
-      .field input{width:100%;font-size:14px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--card);color:var(--ink);font-family:var(--font-body);}
-      .field input:focus{outline:none;border-color:var(--accent);}
+      .field input, .field select{width:100%;font-size:14px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--card);color:var(--ink);font-family:var(--font-body);}
+      .field input:focus, .field select:focus{outline:none;border-color:var(--accent);}
       @media (max-width:860px){.custgrid{grid-template-columns:repeat(3,1fr);}}
       @media (max-width:560px){.custgrid{grid-template-columns:repeat(2,1fr);}}
       @media (max-width:420px){.custgrid{grid-template-columns:1fr;}}
@@ -119,6 +119,7 @@
       <div class="field"><label for="custVehicle">Kendaraan / Unit</label><input id="custVehicle" placeholder="Merk, model"></div>
       <div class="field"><label for="custYear">Tahun Kendaraan</label><input id="custYear" placeholder="2022" inputmode="numeric"></div>
       <div class="field"><label for="custPlate">No. Polisi</label><input id="custPlate" placeholder="BK 1234 ABC"></div>
+      <div class="field"><label for="custSA">Nama SA</label><select id="custSA"><option value="">Pilih SA</option></select></div>
     </div>
 
     <style>
@@ -203,6 +204,7 @@
   let rowSeq = 0;
   const newRow = (desc,qty,price,disc,category) => ({ id:'r'+(rowSeq++), desc:desc||'', qty:qty==null?1:qty, price:price==null?0:price, category:category||'', categoryCustom:'' });
   const rowAmount = (r) => (r.category==='warranty') ? 0 : r.qty*r.price;
+  const SA_LIST = ['M.Nur Syahputra','Adhtya Dwi Prasetya','Hengki Pranata','Rudianto','Popo Hariansyah','Tomi Surya','Dedi Ashdarma','Khoirul Al Huda','Yudi Rahmanto','M.Fahmi Siregar'];
   const JASA_CATS = [['paid','Berbayar'],['warranty','Warranty']];
   const PART_CATS = [['urgent','Urgent'],['belum_parah','Belum parah'],['bisa_pakai','Masih bisa digunakan'],['lainnya','Lainnya...']];
   const partCatLabel = (v) => (PART_CATS.find(c=>c[0]===v)||[,v])[1] || '';
@@ -210,7 +212,7 @@
   const defaultState = () => ({
     biz:{name:'Toyota Perintis Perkasa', addr:'Jl. H. Adam Malik No.11 Medan', phone:'(061) 4520595 / WA 082366604000'},
     est:{no:genEstNo(), date:todayISO()},
-    cust:{name:'', phone:'', vehicle:'', year:'', plate:''},
+    cust:{name:'', phone:'', vehicle:'', year:'', plate:'', sa:''},
     jasaRows:[newRow('','','','','paid')],
     partRows:[newRow('')],
     taxPercent:0,
@@ -326,6 +328,7 @@
     $('custVehicle').value = state.cust.vehicle;
     $('custYear').value = state.cust.year;
     $('custPlate').value = state.cust.plate;
+    $('custSA').value = state.cust.sa || '';
     $('taxPercent').value = state.taxPercent;
     $('notes').value = state.notes;
     renderRows($('jasaBody'), state.jasaRows, 'jasa', true, JASA_CATS);
@@ -346,6 +349,8 @@
   bindText('bizName','biz.name'); bindText('bizAddr','biz.addr'); bindText('bizPhone','biz.phone');
   bindText('estNo','est.no'); bindText('estDate','est.date');
   bindText('custName','cust.name'); bindText('custPhone','cust.phone'); bindText('custVehicle','cust.vehicle'); bindText('custYear','cust.year'); bindText('custPlate','cust.plate');
+  $('custSA').innerHTML = '<option value="">Pilih SA</option>' + SA_LIST.map(n=>`<option value="${n}">${n}</option>`).join('');
+  $('custSA').addEventListener('change', e=>{ state.cust.sa = e.target.value; snapshot(); });
   $('taxPercent').addEventListener('input', e=>{ state.taxPercent=parseFloat(e.target.value)||0; recalc(); snapshot(); });
   $('notes').addEventListener('input', e=>{ state.notes=e.target.value; snapshot(); });
 
@@ -374,6 +379,7 @@
     if(state.cust.phone) lines.push(`No. HP: ${state.cust.phone}`);
     if(state.cust.vehicle) lines.push(`Kendaraan: ${state.cust.vehicle}${state.cust.year?` (${state.cust.year})`:''}`);
     if(state.cust.plate) lines.push(`No. Polisi: ${state.cust.plate}`);
+    if(state.cust.sa) lines.push(`SA: ${state.cust.sa}`);
     lines.push('');
     const nonEmpty = r => r.desc && r.desc.trim().length>0;
     if(state.jasaRows.some(nonEmpty)){
@@ -455,6 +461,7 @@
     if(state.cust.phone){ doc.setFont('helvetica','bold'); doc.text('No. HP: ', marginX, y); doc.setFont('helvetica','normal'); doc.text(state.cust.phone, marginX+22, y); y+=5; }
     if(state.cust.vehicle){ doc.setFont('helvetica','bold'); doc.text('Kendaraan: ', marginX, y); doc.setFont('helvetica','normal'); doc.text(state.cust.vehicle+(state.cust.year?` (${state.cust.year})`:''), marginX+22, y); y+=5; }
     if(state.cust.plate){ doc.setFont('helvetica','bold'); doc.text('No. Polisi: ', marginX, y); doc.setFont('helvetica','normal'); doc.text(state.cust.plate, marginX+22, y); y+=5; }
+    if(state.cust.sa){ doc.setFont('helvetica','bold'); doc.text('SA: ', marginX, y); doc.setFont('helvetica','normal'); doc.text(state.cust.sa, marginX+22, y); y+=5; }
     y += 3;
 
     const nonEmpty = r => r.desc && r.desc.trim().length>0;
